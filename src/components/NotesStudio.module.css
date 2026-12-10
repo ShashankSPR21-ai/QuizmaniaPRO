@@ -1,0 +1,15 @@
+.studio { display: grid; gap: 1.25rem; }
+.dropzone { border: 2px dashed var(--border-strong); background: var(--bg-elevated); border-radius: var(--radius-lg); padding: 1.9rem 1.5rem; text-align: center; cursor: pointer; transition: border-color var(--dur) ease, background var(--dur) ease, transform var(--dur) var(--ease-out); }
+.dropzone:hover { border-color: var(--brand-secondary); background: var(--brand-gradient-soft); }
+.dropzoneActive { border-color: var(--brand-secondary); background: var(--brand-gradient-soft); transform: scale(1.005); }
+.dropzone svg { margin-bottom: 0.45rem; color: var(--brand-primary); }
+.gridRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.95rem; }
+.field { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+.textarea { min-height: 140px; }
+.counter { font-size: 0.74rem; color: var(--text-muted); text-align: right; font-weight: 500; }
+
+@media (max-width: 768px) {
+  .dropzone { padding: 1.3rem 1rem; }
+  .gridRow { grid-template-columns: minmax(0, 1fr); }
+  .field textarea { min-height: 180px; }
+}

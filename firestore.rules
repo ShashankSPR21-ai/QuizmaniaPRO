@@ -1,0 +1,194 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function profilePath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    // Written only by the server (Admin SDK) when the person clicks the emailed confirmation link.
+    function emailConfirmed(uid, role) {
+      let c = get(/databases/$(database)/documents/email_confirmations/$(uid)).data;
+      return exists(/databases/$(database)/documents/email_confirmations/$(uid))
+        && c.confirmed == true && c.role == role && c.email == request.auth.token.email.lower();
+    }
+    function accountActive() {
+      return request.auth != null
+        && exists(profilePath(request.auth.uid))
+        // Older user profiles may not have a status field; treat them as active.
+        && get(profilePath(request.auth.uid)).data.get('status', 'active') != 'disabled';
+    }
+    function signedIn() { return accountActive(); }
+    function isOwner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function myRole() {
+      return signedIn() && exists(profilePath(request.auth.uid))
+        ? get(profilePath(request.auth.uid)).data.role : '';
+    }
+    function isLecturer() { return signedIn() && myRole() == 'lecturer'; }
+    function isAdmin() { return signedIn() && myRole() == 'admin'; }
+    function autoApproveLecturers() { return exists(/databases/$(database)/documents/settings/platform) && get(/databases/$(database)/documents/settings/platform).data.autoApproveLecturers == true; }
+    function attemptCounterPath(deckId, uid) {
+      return /databases/$(database)/documents/quiz_attempts/$(deckId + "_" + uid);
+    }
+    function quizMaxAttempts(deckData) {
+      let rules = deckData.get('rules', {});
+      return rules.get('maxAttempts', rules.get('allowMultipleAttempts', true) == false ? 1 : 0);
+    }
+    // A counter increment and its matching result must be committed in the same transaction.
+    function validAttemptCounter(deckId) {
+      let deck = get(/databases/$(database)/documents/decks/$(deckId)).data;
+      let result = getAfter(/databases/$(database)/documents/quiz_results/$(request.resource.data.lastResultId)).data;
+      let limit = quizMaxAttempts(deck);
+      return deck.get('published', false) == true
+        && request.resource.data.deckId == deckId
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.attemptCount is int
+        && request.resource.data.maxAttempts == limit
+        && request.resource.data.attemptCount == result.attemptNumber
+        && request.resource.data.lastResultId == result.id
+        && result.deckId == deckId
+        && result.studentUid == request.auth.uid
+        && result.maxAttempts == limit
+        && (limit == 0 || request.resource.data.attemptCount <= limit);
+    }
+    function resultHasMatchingAttempt(resultId) {
+      let result = request.resource.data;
+      return result.deckId == 'sample-deck-1'
+        ? (result.maxAttempts == 0 && result.attemptNumber is int && result.attemptNumber >= 1)
+        : (get(/databases/$(database)/documents/decks/$(result.deckId)).data.get('published', false) == true
+          && getAfter(attemptCounterPath(result.deckId, request.auth.uid)).data.deckId == result.deckId
+          && getAfter(attemptCounterPath(result.deckId, request.auth.uid)).data.studentUid == request.auth.uid
+          && getAfter(attemptCounterPath(result.deckId, request.auth.uid)).data.lastResultId == resultId
+          && getAfter(attemptCounterPath(result.deckId, request.auth.uid)).data.attemptCount == result.attemptNumber
+          && getAfter(attemptCounterPath(result.deckId, request.auth.uid)).data.maxAttempts == quizMaxAttempts(get(/databases/$(database)/documents/decks/$(result.deckId)).data)
+          && result.maxAttempts == quizMaxAttempts(get(/databases/$(database)/documents/decks/$(result.deckId)).data)
+          && (result.maxAttempts == 0 || result.attemptNumber <= result.maxAttempts));
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      // Public self-registration can only create a student profile. Admins grant lecturer/admin roles.
+      allow create: if (isOwner(uid) && request.resource.data.uid == uid && request.resource.data.role == 'student' && emailConfirmed(uid, 'student'))
+        || (isOwner(uid) && request.resource.data.uid == uid && request.resource.data.role == 'lecturer' && autoApproveLecturers() && emailConfirmed(uid, 'lecturer'))
+        || (isAdmin() && request.resource.data.role == 'lecturer');
+      allow update: if (isOwner(uid) && request.resource.data.role == resource.data.role && request.resource.data.status == resource.data.status && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','photoURL','updatedAt'])) || isAdmin();
+      allow delete: if isAdmin();
+
+      match /flashcards/{deckId} {
+        allow read, write: if signedIn() && isOwner(uid);
+      }
+      match /study_tasks/{taskId} {
+        allow read, write: if signedIn() && isOwner(uid);
+      }
+    }
+
+    match /lecturer_requests/{uid} {
+      allow create: if isOwner(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'pending'
+        && emailConfirmed(uid, 'lecturer');
+      allow read: if isOwner(uid) || isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /decks/{deckId} {
+      allow read: if signedIn() && (resource.data.published == true || resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isLecturer() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isLecturer() && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if (isLecturer() && resource.data.ownerUid == request.auth.uid) || isAdmin();
+    }
+
+    match /quiz_results/{resultId} {
+      // The result and per-student attempt counter must be written atomically.
+      allow create: if signedIn()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.id == resultId
+        && resultHasMatchingAttempt(resultId);
+      allow read: if signedIn() && (resource.data.studentUid == request.auth.uid
+        || resource.data.lecturerUid == request.auth.uid || isAdmin());
+      allow update, delete: if false;
+    }
+
+    match /quiz_attempts/{counterId} {
+      // Permit the owner to check whether their counter exists before the first attempt.
+      allow read: if signedIn()
+        && (!exists(/databases/$(database)/documents/quiz_attempts/$(counterId))
+          || resource.data.studentUid == request.auth.uid);
+      allow create: if signedIn()
+        && counterId == request.resource.data.deckId + "_" + request.auth.uid
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.attemptCount is int
+        && request.resource.data.attemptCount >= 1
+        && validAttemptCounter(request.resource.data.deckId);
+      allow update: if signedIn()
+        && counterId == request.resource.data.deckId + "_" + request.auth.uid
+        && resource.data.studentUid == request.auth.uid
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.deckId == resource.data.deckId
+        && request.resource.data.attemptCount == resource.data.attemptCount + 1
+        && validAttemptCounter(request.resource.data.deckId);
+      allow delete: if false;
+    }
+
+    match /question_bank/{questionId} {
+      allow create: if isLecturer() && request.resource.data.ownerUid == request.auth.uid;
+      allow read, update, delete: if isLecturer() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Published leaderboard snapshots intentionally contain only display names and percentages.
+    match /leaderboards/{deckId} {
+      allow read: if signedIn();
+      allow create: if isLecturer() && request.resource.data.ownerUid == request.auth.uid;
+      allow update: if isLecturer() && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isLecturer() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // ---- Messages: student <-> lecturer threads (quiz feedback + personal messages) ----
+    // Only the two people in a thread can read or write it.
+    match /threads/{threadId} {
+      function isParticipant(data) {
+        return signedIn() && (data.studentUid == request.auth.uid || data.lecturerUid == request.auth.uid);
+      }
+      allow read: if isParticipant(resource.data);
+      // A student opens a quiz-feedback thread for themselves; a lecturer opens a direct thread as themselves.
+      allow create: if signedIn() && (
+        (request.resource.data.kind == 'quiz_feedback' && request.resource.data.studentUid == request.auth.uid)
+        || (request.resource.data.kind == 'direct' && isLecturer() && request.resource.data.lecturerUid == request.auth.uid)
+      );
+      // Participants may update status / unread flags / last-message preview but never swap the people.
+      allow update: if isParticipant(resource.data)
+        && request.resource.data.studentUid == resource.data.studentUid
+        && request.resource.data.lecturerUid == resource.data.lecturerUid;
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isParticipant(get(/databases/$(database)/documents/threads/$(threadId)).data);
+        // getAfter() lets the first message be written in the same batch as the thread itself.
+        allow create: if request.resource.data.senderUid == request.auth.uid
+          && isParticipant(getAfter(/databases/$(database)/documents/threads/$(threadId)).data);
+        allow update, delete: if false;
+      }
+    }
+
+    match /settings/{settingId} {
+      allow read: if request.auth != null && settingId == 'platform';
+      allow create, update, delete: if isAdmin() && settingId == 'platform';
+    }
+
+    // ---- Email confirmation records: written only by the server (Admin SDK bypasses rules).
+    // A person may read their own record so the sign-up page can see when they have confirmed. ----
+    match /email_confirmations/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // ---- Product feedback ----
+    match /feedback/{feedbackId} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'new'
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 2000;
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+  }
+}

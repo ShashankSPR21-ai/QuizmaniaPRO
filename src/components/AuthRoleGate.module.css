@@ -1,0 +1,57 @@
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.page { padding: 3rem 0 4.5rem; display: grid; grid-template-columns: 1.1fr 0.95fr; gap: 3rem; align-items: center; }
+.heroSide { display: grid; gap: 1.35rem; animation: fadeUp 520ms var(--ease-out) both; }
+.title { font-size: clamp(2.1rem, 4vw, 3.2rem); line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
+.gradientText { color: var(--brand-primary); font-style: italic; }
+.subtitle { color: var(--text-secondary); font-size: 1.05rem; line-height: 1.65; margin: 0; max-width: 540px; }
+.highlights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.9rem; margin-top: 0.4rem; }
+.highlightBox { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 1rem 1.05rem; box-shadow: var(--shadow-card); transition: transform var(--dur) var(--ease-out), border-color var(--dur) ease, box-shadow var(--dur) ease; }
+.highlightBox:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-hover); }
+.highlightBox strong { display: block; font-size: 0.94rem; font-weight: 600; margin-bottom: 0.25rem; }
+.highlightBox span { font-size: 0.83rem; color: var(--text-secondary); line-height: 1.5; }
+.hlIcon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-gradient-soft); color: var(--brand-primary); margin-bottom: 0.6rem; }
+
+.authCard { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 2rem; box-shadow: var(--shadow-float); display: grid; gap: 1.2rem; animation: fadeUp 560ms 100ms var(--ease-out) both; }
+
+.roleSwitch { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; background: var(--bg-elevated); padding: 0.3rem; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); }
+.roleTab { display: flex; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.62rem; border-radius: var(--radius-sm); border: none; background: transparent; color: var(--text-secondary); font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: all var(--dur-fast) ease; }
+.roleTab:hover { color: var(--text-primary); }
+.roleTabActiveStudent, .roleTabActiveLecturer { background: var(--bg-surface); color: var(--brand-primary); box-shadow: var(--shadow-card); }
+
+.modeTabs { display: flex; gap: 1.5rem; border-bottom: 1px solid var(--border-subtle); }
+.modeLink { background: none; border: none; padding: 0.35rem 0 0.75rem; font-weight: 600; font-size: 0.92rem; color: var(--text-muted); cursor: pointer; position: relative; transition: color var(--dur-fast) ease; }
+.modeLink:hover { color: var(--text-primary); }
+.modeLinkActive { color: var(--brand-primary); }
+.modeLinkActive::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 99px; background: var(--brand-primary); animation: grow 260ms var(--ease-out) both; transform-origin: left; }
+@keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.formGrid { display: grid; gap: 0.95rem; }
+.field { display: grid; gap: 0.35rem; font-size: 0.83rem; font-weight: 600; color: var(--text-secondary); }
+.inputWrap { position: relative; display: flex; align-items: center; }
+.inputIcon { position: absolute; left: 0.85rem; color: var(--text-muted); pointer-events: none; }
+.input { padding-left: 2.45rem !important; }
+.pwToggle { position: absolute; right: 0.55rem; background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 0.3rem; display: grid; place-items: center; transition: color var(--dur-fast) ease; }
+.pwToggle:hover { color: var(--brand-primary); }
+.linkBtn { background: none; border: none; color: var(--brand-primary); font-weight: 600; font-size: 0.82rem; cursor: pointer; padding: 0; justify-self: end; }
+.linkBtn:hover { text-decoration: underline; }
+
+.divider { display: flex; align-items: center; gap: 0.75rem; color: var(--text-muted); font-size: 0.8rem; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--border-subtle); }
+.googleBtn svg { flex-shrink: 0; }
+
+@media (max-width: 920px) { .page { grid-template-columns: 1fr; padding-top: 1.75rem; gap: 2rem; } }
+@media (max-width: 560px) { .authCard { padding: 1.35rem; } .highlights { grid-template-columns: 1fr; } }
+
+/* Google sign-up steps */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+.stepItem { display: flex; align-items: center; gap: 0.4rem; font-size: 0.76rem; font-weight: 600; color: var(--text-muted); }
+.stepNum { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 0.7rem; border: 1px solid var(--border-strong); flex-shrink: 0; }
+.stepActive { color: var(--brand-primary); }
+.stepActive .stepNum { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.stepDone { color: var(--brand-accent); }
+.stepDone .stepNum { background: var(--brand-accent); color: #fff; border-color: var(--brand-accent); }
+.helper { margin: 0; font-size: 0.86rem; color: var(--text-secondary); line-height: 1.55; }
+.waitBox { display: grid; justify-items: center; gap: 0.35rem; text-align: center; padding: 1.1rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--brand-primary); }
+.waitBox span { font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; }
+@media (max-width: 560px) { .steps { grid-template-columns: 1fr; } }

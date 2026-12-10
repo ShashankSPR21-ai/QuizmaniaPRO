@@ -1,0 +1,170 @@
+/* =========================================================
+   Quizmania design tokens
+   Navy + teal "modern classic" palette, restrained motion.
+   Legacy variable names are kept so older module CSS keeps working.
+   ========================================================= */
+:root {
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* Motion: one easing curve, three speeds. Nothing bounces. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: var(--ease-out);
+  --ease-bounce: var(--ease-out);
+  --dur-fast: 140ms;
+  --dur: 220ms;
+  --dur-slow: 380ms;
+
+  /* Layout */
+  --header-h: 64px;
+  --sidebar-w: 248px;
+
+  /* Brand */
+  --navy: #1f3a5f;
+  --brand-primary: #1f3a5f;      /* text / link emphasis */
+  --brand-secondary: #3d6aa5;
+  --brand-accent: #0f766e;       /* teal */
+  --accent: #1f3a5f;             /* solid fills (buttons, active tabs) */
+  --accent-hover: #28497a;
+  --on-accent: #ffffff;
+  --brand-gradient: linear-gradient(135deg, #274b7c 0%, #1f3a5f 55%, #1a3153 100%);
+  --brand-gradient-soft: rgba(31, 58, 95, 0.08);
+  --brand-glow: rgba(31, 58, 95, 0.18);
+  --ring: rgba(61, 106, 165, 0.35);
+
+  /* Legacy tone aliases (used by older class names) */
+  --grape: #1f3a5f;
+  --coral: #a33a3a;
+  --mint: #0f766e;
+  --sunny: #8a6a1f;
+  --sky: #2f6fa8;
+  --bubblegum: #718096;
+  --sunset-gradient: var(--brand-gradient);
+  --lagoon-gradient: var(--brand-gradient);
+
+  --role-student: #2f6fa8;
+  --role-student-soft: rgba(47, 111, 168, 0.1);
+  --role-lecturer: #1f3a5f;
+  --role-lecturer-soft: rgba(31, 58, 95, 0.1);
+
+  /* Status */
+  --success: #1f7a4d;
+  --success-soft: rgba(31, 122, 77, 0.1);
+  --danger: #b03a3a;
+  --danger-soft: rgba(176, 58, 58, 0.09);
+  --warning: #96691a;
+  --warning-soft: rgba(150, 105, 26, 0.12);
+  --info: #2f6fa8;
+  --info-soft: rgba(47, 111, 168, 0.09);
+
+  /* Soft tints used for icon tiles and feature cards (wayfinding, not decoration) */
+  --tint-navy: #1f3a5f;   --tint-navy-bg: rgba(31, 58, 95, 0.09);
+  --tint-teal: #0f766e;   --tint-teal-bg: rgba(15, 118, 110, 0.11);
+  --tint-amber: #96691a;  --tint-amber-bg: rgba(150, 105, 26, 0.12);
+  --tint-rose: #b03a3a;   --tint-rose-bg: rgba(176, 58, 58, 0.09);
+  --tint-sky: #2f6fa8;    --tint-sky-bg: rgba(47, 111, 168, 0.1);
+  --tint-violet: #5b4a9a; --tint-violet-bg: rgba(91, 74, 154, 0.1);
+
+  /* Bloom's taxonomy */
+  --bloom-remember: #2f6fa8;
+  --bloom-understand: #1f3a5f;
+  --bloom-apply: #0f766e;
+  --bloom-analyze: #5b4a9a;
+
+  /* SM-2 recall ratings */
+  --rate-again: #b03a3a;
+  --rate-hard: #a8741f;
+  --rate-good: #1f7a4d;
+  --rate-easy: #2f6fa8;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #f4f6fa;
+  --bg-mesh: radial-gradient(1100px 420px at 12% -8%, rgba(61, 106, 165, 0.08), transparent 70%),
+             radial-gradient(900px 380px at 100% 0%, rgba(15, 118, 110, 0.05), transparent 70%);
+  --bg-surface: #ffffff;
+  --bg-elevated: #eef1f6;
+  --bg-input: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.86);
+  --text-primary: #15202e;
+  --text-secondary: #455468;
+  --text-muted: #6b7a8e;
+  --border-subtle: #dde2ea;
+  --border-strong: #b9c3d2;
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.05);
+  --shadow-hover: 0 10px 28px -10px rgba(16, 24, 40, 0.22), 0 2px 6px rgba(16, 24, 40, 0.06);
+  --shadow-float: 0 18px 44px -16px rgba(16, 24, 40, 0.35);
+  --row-hover: #f5f7fb;
+  --overlay: rgba(12, 20, 33, 0.5);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0e1520;
+  --bg-mesh: radial-gradient(1100px 420px at 12% -8%, rgba(94, 138, 196, 0.1), transparent 70%),
+             radial-gradient(900px 380px at 100% 0%, rgba(20, 147, 138, 0.06), transparent 70%);
+  --bg-surface: #151f2e;
+  --bg-elevated: #1c293c;
+  --bg-input: #111a27;
+  --bg-glass: rgba(21, 31, 46, 0.86);
+  --text-primary: #e8edf4;
+  --text-secondary: #b6c1d1;
+  --text-muted: #8795a9;
+  --border-subtle: #2a374b;
+  --border-strong: #425570;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-hover: 0 12px 30px -10px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 20px 48px -16px rgba(0, 0, 0, 0.7);
+  --row-hover: #1a2638;
+  --overlay: rgba(3, 8, 16, 0.65);
+
+  --brand-primary: #9bbbe6;
+  --brand-secondary: #9db4d4;
+  --brand-accent: #3cc4b6;
+  --accent: #3b68a6;
+  --accent-hover: #4a78b8;
+  --brand-gradient: linear-gradient(135deg, #34609c 0%, #2b5086 55%, #254577 100%);
+  --brand-gradient-soft: rgba(155, 187, 230, 0.12);
+  --brand-glow: rgba(155, 187, 230, 0.2);
+  --ring: rgba(155, 187, 230, 0.4);
+
+  --success: #62c48f;
+  --success-soft: rgba(98, 196, 143, 0.13);
+  --danger: #ee8d8d;
+  --danger-soft: rgba(238, 141, 141, 0.12);
+  --warning: #e0b866;
+  --warning-soft: rgba(224, 184, 102, 0.13);
+  --info: #86b1e0;
+  --info-soft: rgba(134, 177, 224, 0.13);
+  --role-student: #86b1e0;
+  --role-lecturer: #9db4d4;
+
+  --tint-navy: #9bbbe6;   --tint-navy-bg: rgba(155, 187, 230, 0.12);
+  --tint-teal: #4fd0c2;   --tint-teal-bg: rgba(79, 208, 194, 0.13);
+  --tint-amber: #e0b866;  --tint-amber-bg: rgba(224, 184, 102, 0.14);
+  --tint-rose: #ee8d8d;   --tint-rose-bg: rgba(238, 141, 141, 0.13);
+  --tint-sky: #86b1e0;    --tint-sky-bg: rgba(134, 177, 224, 0.14);
+  --tint-violet: #b7a6f0; --tint-violet-bg: rgba(183, 166, 240, 0.14);
+
+  --rate-again: #c15555;
+  --rate-hard: #b8832c;
+  --rate-good: #2f9461;
+  --rate-easy: #4a82bf;
+}
+
+:root,
+[data-theme] {
+  --border-color: var(--border-subtle);
+  --bg-subtle: var(--bg-elevated);
+}

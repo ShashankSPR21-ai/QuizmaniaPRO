@@ -1,0 +1,21 @@
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 1.1rem; align-items: start; }
+.list { display: grid; gap: 0.5rem; max-height: 70vh; overflow-y: auto; align-content: start; }
+.item { text-align: left; width: 100%; padding: 0.75rem 0.85rem; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); cursor: pointer; display: grid; gap: 0.2rem; transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out); }
+.item:hover { border-color: var(--border-strong); transform: translateX(2px); }
+.itemActive { border-color: var(--brand-secondary); background: var(--brand-gradient-soft); }
+.itemTop { display: flex; justify-content: space-between; gap: 0.5rem; align-items: center; font-weight: 600; }
+.itemSub { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); flex: none; }
+.convo { display: grid; grid-template-rows: auto 1fr auto; min-height: 420px; }
+.head { padding-bottom: 0.8rem; border-bottom: 1px solid var(--border-subtle); display: grid; gap: 0.5rem; }
+.msgs { display: grid; gap: 0.6rem; align-content: start; padding: 1rem 0; max-height: 50vh; overflow-y: auto; }
+.bubble { max-width: 78%; padding: 0.65rem 0.85rem; border-radius: 14px 14px 14px 4px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); white-space: pre-wrap; overflow-wrap: anywhere; animation: rise 260ms var(--ease-out) both; }
+.mine { justify-self: end; background: var(--accent); color: var(--on-accent); border-color: var(--accent); border-radius: 14px 14px 4px 14px; }
+.meta { font-size: 0.72rem; opacity: 0.75; margin-top: 0.25rem; }
+.composer { display: grid; gap: 0.5rem; padding-top: 0.8rem; border-top: 1px solid var(--border-subtle); }
+.flagList { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; color: var(--text-secondary); }
+@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } .list { max-height: 260px; } .bubble { max-width: 92%; } }
+
+@media (hover: none) { .item:hover { transform: none; } }
