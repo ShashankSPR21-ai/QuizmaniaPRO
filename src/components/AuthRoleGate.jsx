@@ -6,14 +6,12 @@ import {
 } from "lucide-react";
 import {
   signInWithPopup, signInWithEmailAndPassword, linkWithCredential, reauthenticateWithPopup,
-  EmailAuthProvider, onAuthStateChanged, sendPasswordResetEmail, signOut,
+  EmailAuthProvider, onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification, signOut,
 } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, googleProvider, db } from "../firebase/config";
 import styles from "./AuthRoleGate.module.css";
 
-// Blank = same origin: Vercel serves /api next to the site, and Vite proxies /api to the local server in development.
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/$/, "");
 const RESEND_SECONDS = 30;
 const MIN_PASSWORD = 8;
 const POLL_MS = 4000;
@@ -75,9 +73,9 @@ export default function AuthRoleGate({ onSelectUser }) {
   const [confirmPw, setConfirmPw] = useState("");
   const [showPw, setShowPw] = useState(false);
 
-  // Sign-up progress: "start" -> "waiting" (confirmation email sent) -> "password"
+  // Sign-up progress: "start" -> "waiting" (Firebase verification email sent) -> "password"
   const [signupStep, setSignupStep] = useState("start");
-  const [pendingUser, setPendingUser] = useState(null); // the Google user mid-sign-up
+  const [pendingUser, setPendingUser] = useState(null);
   const [cooldown, setCooldown] = useState(0);
 
   const [error, setError] = useState("");
@@ -99,21 +97,23 @@ export default function AuthRoleGate({ onSelectUser }) {
     if (next && next.startsWith("/") && !next.startsWith("//")) navigate(next, { replace: true });
   };
 
-  // Role is only known when creating an account. On sign-in it comes from the saved profile.
   const verifyAndLoadProfile = async (firebaseUser, requestedRole) => {
     const userRef = doc(db, "users", firebaseUser.uid);
     const snap = await getDoc(userRef);
 
     if (snap.exists()) {
       const saved = snap.data();
-      if (saved.status === "disabled") { await signOut(auth); throw new Error("This account has been disabled by the administrator. Please contact Quizmania support."); }
+      if (saved.status === "disabled") {
+        await signOut(auth);
+        throw new Error("This account has been disabled by the administrator. Please contact Quizmania support.");
+      }
       clearPending();
       onSelectUser({
         uid: firebaseUser.uid,
         name: saved.name || firebaseUser.displayName || "Quizmania User",
         email: firebaseUser.email,
         role: saved.role,
-        emailVerified: true,
+        emailVerified: Boolean(firebaseUser.emailVerified),
       });
       goNext();
       return;
@@ -129,106 +129,179 @@ export default function AuthRoleGate({ onSelectUser }) {
       name: firebaseUser.displayName || (firebaseUser.email || "").split("@")[0],
       email: firebaseUser.email,
       role: requestedRole,
-      emailVerified: true,
+      emailVerified: Boolean(firebaseUser.emailVerified),
       createdAt: new Date().toISOString(),
     };
     if (requestedRole === "lecturer") {
       const settings = await getDoc(doc(db, "settings", "platform"));
       if (!settings.data()?.autoApproveLecturers) {
         await setDoc(doc(db, "lecturer_requests", firebaseUser.uid), {
-          uid: firebaseUser.uid, name: profile.name, email: profile.email,
-          status: "pending", createdAt: new Date().toISOString(),
+          uid: firebaseUser.uid,
+          name: profile.name,
+          email: profile.email,
+          status: "pending",
+          createdAt: new Date().toISOString(),
         });
         clearPending();
         await signOut(auth);
-        setSignupStep("start"); setPendingUser(null); setAuthMode("login"); setPassword(""); setConfirmPw("");
+        setSignupStep("start");
+        setPendingUser(null);
+        setAuthMode("login");
+        setPassword("");
+        setConfirmPw("");
         setInfoMsg("Your lecturer application has been submitted. An administrator must approve it before you can sign in with lecturer access.");
         return;
       }
       profile.status = "active";
       profile.approvedAt = new Date().toISOString();
-    } else profile.status = "active";
+    } else {
+      profile.status = "active";
+    }
     await setDoc(userRef, profile);
     clearPending();
     onSelectUser(profile);
     goNext();
   };
 
-  const confirmationRef = (uid) => doc(db, "email_confirmations", uid);
-  const hasPasswordLinked = (u) => u.providerData.some((p) => p.providerId === "password");
+  const hasPasswordLinked = (u) => Boolean(u?.providerData?.some((p) => p.providerId === "password"));
 
-  // Asks the server to email the confirmation link. The server verifies the Google sign-in itself.
-  const sendConfirmationEmail = async (u, chosenRole) => {
-    const idToken = await u.getIdToken();
-    let response;
+  const sendFirebaseVerification = async (u, chosenRole) => {
+    const target = u || auth.currentUser;
+    if (!target) throw new Error("Sign in with Google first before sending a confirmation email.");
+    if (!target.email) throw new Error("Your Google account has no email address.");
+
+    await target.reload();
+    const freshUser = auth.currentUser || target;
+    if (freshUser.emailVerified) {
+      return { alreadyVerified: true, user: freshUser };
+    }
+
+    const actionCodeSettings = {
+      url: `${window.location.origin}/confirm-email`,
+      handleCodeInApp: false,
+    };
+
+    await sendEmailVerification(freshUser, actionCodeSettings);
+    setCooldown(RESEND_SECONDS);
+    setInfoMsg(`Firebase verification email sent to ${freshUser.email}. Open it and click the link, then return here.`);
+
     try {
-      response = await fetch(`${API_BASE}/api/send-confirmation`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ role: chosenRole }),
-      });
+      await setDoc(
+        doc(db, "email_confirmations", freshUser.uid),
+        {
+          uid: freshUser.uid,
+          email: freshUser.email.toLowerCase(),
+          role: chosenRole || role,
+          provider: "firebase_auth",
+          confirmed: false,
+          sentAt: Date.now(),
+        },
+        { merge: true }
+      );
     } catch {
-      throw new Error("Cannot reach the server. Check your connection and try again (locally, run `npm run dev:all`).");
+      // Non-blocking: Firebase Auth itself is the source of truth for emailVerified
     }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.success) throw new Error(data.error || "Failed to send the confirmation email.");
-    if (!data.alreadyConfirmed) {
-      setCooldown(RESEND_SECONDS);
-      setInfoMsg(`Confirmation email sent to ${u.email}. Open it and click the button, then come back here.`);
-    }
-    return data;
+
+    return { alreadyVerified: false, user: freshUser };
   };
 
-  // Works out where a signed-in Google user is in the sign-up and moves to that step.
-  // Safe to call repeatedly (initial sign-up, page reload, returning from the email link, polling).
+  const checkFirebaseVerified = async (u, chosenRole) => {
+    const target = u || auth.currentUser;
+    if (!target) return false;
+    await target.reload();
+    const freshUser = auth.currentUser || target;
+    const isVerified = Boolean(freshUser.emailVerified);
+    setPendingUser(freshUser);
+
+    if (isVerified && freshUser.email) {
+      try {
+        await setDoc(
+          doc(db, "email_confirmations", freshUser.uid),
+          {
+            uid: freshUser.uid,
+            email: freshUser.email.toLowerCase(),
+            role: chosenRole || role,
+            provider: "firebase_auth",
+            confirmed: true,
+            confirmedAt: Date.now(),
+          },
+          { merge: true }
+        );
+      } catch {
+        // Non-blocking
+      }
+    }
+    return isVerified;
+  };
+
   const advanceSignup = async (u, { chosenRole, sendIfMissing = false } = {}) => {
+    if (!u) return;
+    const activeRole = chosenRole || role;
+    setRole(activeRole);
     setPendingUser(u);
     setAuthMode("register");
     setEmail(u.email || "");
 
     const profile = await getDoc(doc(db, "users", u.uid));
-    if (profile.exists()) { await verifyAndLoadProfile(u, null); return; } // already has an account: just sign in
+    if (profile.exists()) {
+      await verifyAndLoadProfile(u, null);
+      return;
+    }
 
-    const snap = await getDoc(confirmationRef(u.uid));
-    const rec = snap.exists() ? snap.data() : null;
-    const activeRole = rec?.role || chosenRole || role;
-    if (rec?.role) setRole(rec.role);
+    const verified = await checkFirebaseVerified(u, activeRole);
+    const current = auth.currentUser || u;
+    setPendingUser(current);
 
-    if (rec?.confirmed && rec.email === (u.email || "").toLowerCase()) {
-      if (hasPasswordLinked(u)) { await verifyAndLoadProfile(u, activeRole); return; } // password done earlier, profile missing
+    if (verified) {
+      if (hasPasswordLinked(current)) {
+        await verifyAndLoadProfile(current, activeRole);
+        return;
+      }
       setSignupStep("password");
       return;
     }
+
     setSignupStep("waiting");
-    if (!rec && sendIfMissing) {
-      const data = await sendConfirmationEmail(u, activeRole);
-      if (data.alreadyConfirmed) await advanceSignup(u, { chosenRole: activeRole });
+    if (sendIfMissing) {
+      const res = await sendFirebaseVerification(current, activeRole);
+      if (res.alreadyVerified) {
+        await advanceSignup(res.user || current, { chosenRole: activeRole, sendIfMissing: false });
+      }
     }
   };
 
-  // Resume after a reload / coming back from the emailed link in the same browser.
+  // Resume sign-up flow after reload or returning from the verification link
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
       if (!u || !hasPending() || busy.current) return;
       busy.current = true;
-      advanceSignup(u).catch((err) => setError(friendlyError(err))).finally(() => { busy.current = false; });
+      advanceSignup(u, { sendIfMissing: false })
+        .catch((err) => setError(friendlyError(err)))
+        .finally(() => { busy.current = false; });
     });
     return unsub;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // While waiting for the email click, check for confirmation (also works if the link is opened on another tab).
+  // Poll Firebase user.reload() while waiting for the user to click the email link
   useEffect(() => {
     if (signupStep !== "waiting" || !pendingUser) return undefined;
     const id = setInterval(async () => {
       if (busy.current) return;
       try {
-        const snap = await getDoc(confirmationRef(pendingUser.uid));
-        if (snap.exists() && snap.data().confirmed) {
+        const target = auth.currentUser || pendingUser;
+        await target.reload();
+        if (auth.currentUser?.emailVerified) {
           busy.current = true;
-          try { await advanceSignup(pendingUser); } finally { busy.current = false; }
+          try {
+            await advanceSignup(auth.currentUser, { sendIfMissing: false });
+          } finally {
+            busy.current = false;
+          }
         }
-      } catch { /* try again on the next tick */ }
+      } catch {
+        // Retry on next interval
+      }
     }, POLL_MS);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -254,13 +327,23 @@ export default function AuthRoleGate({ onSelectUser }) {
   const handleCheckNow = async () => {
     resetMessages();
     setLoading(true);
+    busy.current = true;
     try {
-      const snap = await getDoc(confirmationRef(pendingUser.uid));
-      if (snap.exists() && snap.data().confirmed) await advanceSignup(pendingUser);
-      else setError("Not confirmed yet. Click the button in the email we sent (check spam too).");
+      const target = auth.currentUser || pendingUser;
+      if (!target) {
+        setError("Session expired. Please start Google sign-up again.");
+        return;
+      }
+      const verified = await checkFirebaseVerified(target, role);
+      if (verified) {
+        await advanceSignup(auth.currentUser || target, { sendIfMissing: false });
+      } else {
+        setError("Not confirmed yet. Click the verification link sent by Firebase (check Spam/Junk too), then try again.");
+      }
     } catch (err) {
       setError(friendlyError(err));
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   };
@@ -268,19 +351,28 @@ export default function AuthRoleGate({ onSelectUser }) {
   const handleResend = async () => {
     resetMessages();
     setLoading(true);
+    busy.current = true;
     try {
-      const data = await sendConfirmationEmail(pendingUser, role);
-      if (data.alreadyConfirmed) await advanceSignup(pendingUser);
+      const target = auth.currentUser || pendingUser;
+      const res = await sendFirebaseVerification(target, role);
+      if (res.alreadyVerified) {
+        await advanceSignup(res.user || target, { sendIfMissing: false });
+      }
     } catch (err) {
-      setError(err.message);
+      setError(friendlyError(err));
     } finally {
+      busy.current = false;
       setLoading(false);
     }
   };
 
   const cancelSignup = async () => {
     clearPending();
-    setSignupStep("start"); setPendingUser(null); setPassword(""); setConfirmPw(""); resetMessages();
+    setSignupStep("start");
+    setPendingUser(null);
+    setPassword("");
+    setConfirmPw("");
+    resetMessages();
     await signOut(auth).catch(() => {});
   };
 
@@ -293,17 +385,28 @@ export default function AuthRoleGate({ onSelectUser }) {
     busy.current = true;
     try {
       const u = auth.currentUser || pendingUser;
-      const credential = EmailAuthProvider.credential(u.email, password);
-      try {
-        await linkWithCredential(u, credential);
-      } catch (err) {
-        if (err?.code === "auth/provider-already-linked") { /* password already set: carry on */ }
-        else if (err?.code === "auth/requires-recent-login") {
-          await reauthenticateWithPopup(u, googleProvider);
-          await linkWithCredential(u, credential);
-        } else throw err;
+      if (!u) throw new Error("No signed-in user found. Please restart sign-up.");
+      await u.reload();
+      const current = auth.currentUser || u;
+      if (!current.emailVerified) {
+        setSignupStep("waiting");
+        setError("Please verify your email address using the Firebase link before creating a password.");
+        return;
       }
-      await verifyAndLoadProfile(auth.currentUser || u, role);
+      const credential = EmailAuthProvider.credential(current.email, password);
+      try {
+        await linkWithCredential(current, credential);
+      } catch (err) {
+        if (err?.code === "auth/provider-already-linked") {
+          // Password provider already linked
+        } else if (err?.code === "auth/requires-recent-login") {
+          await reauthenticateWithPopup(current, googleProvider);
+          await linkWithCredential(auth.currentUser || current, credential);
+        } else {
+          throw err;
+        }
+      }
+      await verifyAndLoadProfile(auth.currentUser || current, role);
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -312,7 +415,6 @@ export default function AuthRoleGate({ onSelectUser }) {
     }
   };
 
-  // Sign in: email + password only (the password created at sign-up).
   const handleLogin = async (e) => {
     e.preventDefault();
     resetMessages();
@@ -450,7 +552,7 @@ export default function AuthRoleGate({ onSelectUser }) {
         {authMode === "register" && signupStep === "start" && (
           <div className={styles.formGrid}>
             <p className={styles.helper}>
-              Sign up with your Google account. We then email you a confirmation link, and you create a password. After that you sign in with just your email and password.
+              Sign up with your Google account. Firebase emails you a verification link, and then you create a password. After that you sign in with just your email and password.
             </p>
             <button type="button" className={`secondaryBtn ${styles.googleBtn}`} onClick={handleGoogleSignup} disabled={loading}>
               {loading ? Spinner : <GoogleIcon />} Sign up with Google as {role === "student" ? "Student" : "Lecturer"}
@@ -463,7 +565,7 @@ export default function AuthRoleGate({ onSelectUser }) {
             <div className={styles.waitBox}>
               <MailCheck size={28} />
               <strong>Check your inbox</strong>
-              <span>We sent a confirmation link to <b>{pendingUser?.email}</b>. Click it, and this page moves on automatically.</span>
+              <span>Firebase sent a verification link to <b>{pendingUser?.email}</b>. Click it, and this page moves on automatically.</span>
             </div>
             <button type="button" className="primaryBtn" disabled={loading} onClick={handleCheckNow}>
               {loading ? Spinner : <CheckCircle2 size={18} />} I've confirmed my email
